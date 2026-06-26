@@ -54,3 +54,8 @@ WHERE AnimalID = 'AN-283C85CC';
 -- Lógica: strip de sufixo " - proprietário" no campo Pai/Mae antes do lookup.
 -- fix: CURICACA DA MG (AN-0AC6A36B) Equino->Muar: pai TOPAZIO (sem acento=TOPÁZIO/Asinino) + mae INGRATA (Equino)
 UPDATE Dim_Animal SET Especie='Muar' WHERE AnimalID='AN-0AC6A36B';
+
+-- Varredura final com normalização de acentos + strip de parênteses — 478 animais corrigidos:
+--   Muar->Equino: 321 | Equino->Muar: 88 | Muar->Asinino: 45
+--   Asinino->Muar: 20 | Asinino->Equino: 2 | Equino->Asinino: 2
+-- Totais: 1438 Equino, 703 Asinino, 203 Muar
