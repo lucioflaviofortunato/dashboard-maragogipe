@@ -52,3 +52,5 @@ WHERE AnimalID = 'AN-283C85CC';
 --   Equino→Muar: 12  (pai Asinino + mãe Equino, ou vice-versa)
 --   Asinino→Equino/Equino→Asinino: 2 (Equino+Equino ou Asinino+Asinino corrigidos)
 -- Lógica: strip de sufixo " - proprietário" no campo Pai/Mae antes do lookup.
+-- fix: CURICACA DA MG (AN-0AC6A36B) Equino->Muar: pai TOPAZIO (sem acento=TOPÁZIO/Asinino) + mae INGRATA (Equino)
+UPDATE Dim_Animal SET Especie='Muar' WHERE AnimalID='AN-0AC6A36B';
