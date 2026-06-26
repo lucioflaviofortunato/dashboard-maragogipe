@@ -13,7 +13,7 @@ Dashboard web em PHP + SQLite com os indicadores de reprodução e manejo.
 
 1. Instale o PHP (se ainda não tiver). No Windows, abra o PowerShell e rode:
    ```
-   winget install PHP.PHP.8.4
+   winget install PHP.PHP
    ```
 
 2. Coloque todos os arquivos numa pasta (ex.: `C:\maragogipe`).
