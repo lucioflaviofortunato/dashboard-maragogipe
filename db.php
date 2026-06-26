@@ -78,14 +78,15 @@ function prenhezEspecie($especie, $est = null) {
 }
 
 // reprodutores da estação com sua taxa de prenhez (para o marquee)
-function reprodutoresPrenhez($est = null) {
+function reprodutoresPrenhez($est = null, $esp = null) {
     $f = filtroTemp($est);
+    $fEsp = ($esp && $esp !== 'todas') ? " AND Especie = " . db()->quote(ucfirst(strtolower($esp))) : "";
     return rows("SELECT Reprodutor,
                    COUNT(*) total,
                    SUM(CASE WHEN DiagnosticoGestacao='P' THEN 1 ELSE 0 END) prenhes,
                    ROUND(100.0*SUM(CASE WHEN DiagnosticoGestacao='P' THEN 1 ELSE 0 END)/COUNT(*),0) taxa
                  FROM Fato_Reproducao
-                 WHERE Reprodutor IS NOT NULL AND Reprodutor<>'' $f
+                 WHERE Reprodutor IS NOT NULL AND Reprodutor<>'' $f $fEsp
                  GROUP BY Reprodutor
                  HAVING COUNT(*) >= 2
                  ORDER BY total DESC", []);

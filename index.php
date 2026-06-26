@@ -11,7 +11,7 @@ $prenEq      = prenhezTemporada('Equino');
 $prenAs      = prenhezTemporada('Asinino');
 $prEq        = prenhezEspecie('Equino',  $est);
 $prAs        = prenhezEspecie('Asinino', $est);
-$repMarquee  = reprodutoresPrenhez($est);
+$repMarquee  = reprodutoresPrenhez($est, $esp);
 // lista de animais só quando estação + espécie selecionadas
 $listaEstacao = ($est !== 'todas' && $esp !== 'todas') ? animaisEstacao($est, $esp) : [];
 $maxLoc  = $loc    ? max(array_column($loc,    'n')) : 1;
@@ -167,7 +167,7 @@ function lnkEsp($esp,$est,$termo){
   <!-- MARQUEE DE REPRODUTORES (estilo CNN) -->
   <?php if ($repMarquee): ?>
   <div class="marquee-wrap">
-    <div class="marquee-tag">Reprodutores <?= $ind['porTemp'] ? e($est) : '' ?></div>
+    <div class="marquee-tag">Reprodutores<?= $ind['porTemp'] ? ' '.e($est) : '' ?><?= ($esp!=='todas') ? ' · '.e($espLabel[$esp]) : '' ?></div>
     <div class="marquee">
       <div class="marquee-track">
         <?php for ($i=0; $i<2; $i++): // duplica para loop contínuo ?>
