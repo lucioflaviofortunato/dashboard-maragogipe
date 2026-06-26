@@ -68,6 +68,59 @@ function lnkEsp($esp,$est,$termo){
   </div>
 </header>
 
+<!-- SIDEBAR DE ANÁLISE (direita) — só aparece quando há estação selecionada -->
+<?php if ($est !== 'todas'): ?>
+<div class="sidebar-right" id="sidebarRight">
+  <div class="sidebar-tab sr-tab">ANÁLISE</div>
+  <div class="sidebar-panel sr-panel">
+    <div class="sidebar-inner sr-inner">
+      <div class="sidebar-title">Ferramentas</div>
+
+      <button class="sr-btn" id="btnCrosshair" title="Mira (Crosshair)">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="1.5"/>
+          <line x1="11" y1="1" x2="11" y2="5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="11" y1="17" x2="11" y2="21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="1" y1="11" x2="5" y2="11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="17" y1="11" x2="21" y2="11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="11" cy="11" r="2" fill="currentColor"/>
+        </svg>
+        <span>Crosshair</span>
+      </button>
+
+      <div class="s-divider"></div>
+
+      <button class="sr-btn" id="btnPen" title="Modo Caneta">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <path d="M15.5 2.5 L19.5 6.5 L7 19 L3 19 L3 15 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <line x1="13" y1="5" x2="17" y2="9" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
+        <span>Caneta</span>
+      </button>
+
+      <div class="sr-pen-opts" id="penOpts">
+        <div class="sr-label">Cor</div>
+        <div class="sr-colors">
+          <button class="sr-color active" data-color="#8fd400" style="background:#8fd400" title="Verde"></button>
+          <button class="sr-color" data-color="#ff4757" style="background:#ff4757" title="Vermelho"></button>
+          <button class="sr-color" data-color="#4fc3f7" style="background:#4fc3f7" title="Azul"></button>
+          <button class="sr-color" data-color="#ffd700" style="background:#ffd700" title="Amarelo"></button>
+          <button class="sr-color" data-color="#ffffff" style="background:#ffffff" title="Branco"></button>
+        </div>
+        <div class="sr-label" style="margin-top:10px">Espessura</div>
+        <div class="sr-sizes">
+          <button class="sr-size active" data-size="2" title="Fina"><span style="width:2px;height:14px;background:currentColor;display:block;margin:auto;border-radius:2px"></span></button>
+          <button class="sr-size" data-size="4" title="Média"><span style="width:4px;height:14px;background:currentColor;display:block;margin:auto;border-radius:2px"></span></button>
+          <button class="sr-size" data-size="8" title="Grossa"><span style="width:8px;height:14px;background:currentColor;display:block;margin:auto;border-radius:2px"></span></button>
+        </div>
+        <button class="sr-clear" id="btnClear">Limpar desenho</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+<?php endif; ?>
+
 <!-- SIDEBAR DE ESTAÇÕES -->
 <div class="sidebar" id="sidebar">
   <div class="sidebar-panel">
@@ -82,6 +135,15 @@ function lnkEsp($esp,$est,$termo){
   </div>
   <div class="sidebar-tab">ESTAÇÃO</div>
 </div>
+
+<!-- CANVAS DE ANOTAÇÃO (caneta) -->
+<?php if ($est !== 'todas'): ?>
+<canvas id="drawCanvas"></canvas>
+<!-- CROSSHAIR -->
+<div id="crosshairH"></div>
+<div id="crosshairV"></div>
+<div id="crosshairLabel"></div>
+<?php endif; ?>
 
 <div class="wrap">
 
@@ -317,5 +379,163 @@ function lnkEsp($esp,$est,$termo){
   }
 })();
 </script>
+<?php if ($est !== 'todas'): ?>
+<script>
+// ── SIDEBAR DIREITA ──────────────────────────────────────────────────────────
+(function(){
+  var sb = document.getElementById('sidebarRight');
+  if (!sb) return;
+  var tab = sb.querySelector('.sr-tab');
+  var timer = null;
+  sb.addEventListener('mouseenter', function(){
+    clearTimeout(timer); sb.classList.add('open');
+  });
+  sb.addEventListener('mouseleave', function(){
+    timer = setTimeout(function(){ sb.classList.remove('open'); }, 400);
+  });
+})();
+
+// ── CROSSHAIR ────────────────────────────────────────────────────────────────
+(function(){
+  var hLine = document.getElementById('crosshairH');
+  var vLine = document.getElementById('crosshairV');
+  var label = document.getElementById('crosshairLabel');
+  if (!hLine) return;
+
+  var active = false;
+
+  document.getElementById('btnCrosshair').addEventListener('click', function(){
+    active = !active;
+    this.classList.toggle('sr-btn-active', active);
+    hLine.style.display = active ? 'block' : 'none';
+    vLine.style.display = active ? 'block' : 'none';
+    label.style.display = active ? 'block' : 'none';
+    document.body.style.cursor = active ? 'none' : '';
+  });
+
+  document.addEventListener('mousemove', function(e){
+    if (!active) return;
+    var x = e.clientX, y = e.clientY;
+    hLine.style.top  = y + 'px';
+    vLine.style.left = x + 'px';
+    var lx = x + 14, ly = y - 28;
+    if (lx + 90 > window.innerWidth)  lx = x - 100;
+    if (ly < 0) ly = y + 10;
+    label.style.left = lx + 'px';
+    label.style.top  = ly + 'px';
+    label.textContent = x + ' × ' + y;
+  });
+
+  // crosshair some quando sai da janela
+  document.addEventListener('mouseleave', function(){
+    if (!active) return;
+    hLine.style.display = 'none';
+    vLine.style.display = 'none';
+    label.style.display = 'none';
+  });
+  document.addEventListener('mouseenter', function(){
+    if (!active) return;
+    hLine.style.display = 'block';
+    vLine.style.display = 'block';
+    label.style.display = 'block';
+  });
+})();
+
+// ── CANETA ───────────────────────────────────────────────────────────────────
+(function(){
+  var canvas = document.getElementById('drawCanvas');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var penActive = false;
+  var drawing   = false;
+  var penColor  = '#8fd400';
+  var penSize   = 2;
+  var penOpts   = document.getElementById('penOpts');
+
+  function resize(){
+    // preserva o desenho ao redimensionar
+    var img = canvas.toDataURL();
+    canvas.width  = window.innerWidth;
+    canvas.height = document.documentElement.scrollHeight;
+    var i = new Image(); i.onload = function(){ ctx.drawImage(i,0,0); }; i.src = img;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // botão caneta
+  document.getElementById('btnPen').addEventListener('click', function(){
+    penActive = !penActive;
+    this.classList.toggle('sr-btn-active', penActive);
+    canvas.style.pointerEvents = penActive ? 'auto' : 'none';
+    penOpts.style.display = penActive ? 'block' : 'none';
+    document.body.classList.toggle('pen-mode', penActive);
+  });
+
+  // limpar
+  document.getElementById('btnClear').addEventListener('click', function(){
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  });
+
+  // seleção de cor
+  document.querySelectorAll('.sr-color').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.sr-color').forEach(function(b){ b.classList.remove('active'); });
+      this.classList.add('active');
+      penColor = this.dataset.color;
+    });
+  });
+
+  // seleção de espessura
+  document.querySelectorAll('.sr-size').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.sr-size').forEach(function(b){ b.classList.remove('active'); });
+      this.classList.add('active');
+      penSize = parseInt(this.dataset.size);
+    });
+  });
+
+  // desenho
+  canvas.addEventListener('mousedown', function(e){
+    if (!penActive) return;
+    drawing = true;
+    ctx.beginPath();
+    ctx.moveTo(e.clientX, e.clientY + window.scrollY);
+  });
+  canvas.addEventListener('mousemove', function(e){
+    if (!penActive || !drawing) return;
+    ctx.lineTo(e.clientX, e.clientY + window.scrollY);
+    ctx.strokeStyle = penColor;
+    ctx.lineWidth   = penSize;
+    ctx.lineCap     = 'round';
+    ctx.lineJoin    = 'round';
+    ctx.stroke();
+  });
+  canvas.addEventListener('mouseup',   function(){ drawing = false; });
+  canvas.addEventListener('mouseleave',function(){ drawing = false; });
+
+  // touch
+  canvas.addEventListener('touchstart', function(e){
+    if (!penActive) return;
+    e.preventDefault();
+    var t = e.touches[0];
+    drawing = true;
+    ctx.beginPath();
+    ctx.moveTo(t.clientX, t.clientY + window.scrollY);
+  }, {passive:false});
+  canvas.addEventListener('touchmove', function(e){
+    if (!penActive || !drawing) return;
+    e.preventDefault();
+    var t = e.touches[0];
+    ctx.lineTo(t.clientX, t.clientY + window.scrollY);
+    ctx.strokeStyle = penColor;
+    ctx.lineWidth   = penSize;
+    ctx.lineCap     = 'round';
+    ctx.lineJoin    = 'round';
+    ctx.stroke();
+  }, {passive:false});
+  canvas.addEventListener('touchend', function(){ drawing = false; });
+})();
+</script>
+<?php endif; ?>
 </body>
 </html>

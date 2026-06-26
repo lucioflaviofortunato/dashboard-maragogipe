@@ -250,6 +250,114 @@ footer .g { color: var(--lime); }
 /* ajustar conteúdo principal para não ser coberto pela sidebar */
 .wrap { padding-left: 40px; }
 
+/* ---------- SIDEBAR DE ANÁLISE (direita) ---------- */
+.sidebar-right {
+  position: fixed; right: 0; bottom: 80px;
+  z-index: 200; display: flex; align-items: flex-end; flex-direction: row-reverse;
+}
+.sr-tab {
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; background: var(--navy-card);
+  border: 1px solid var(--line); border-right: none;
+  border-radius: 10px 0 0 10px; cursor: pointer;
+  writing-mode: vertical-rl; text-orientation: mixed;
+  transform: rotate(180deg);
+  font-size: 10px; letter-spacing: 3px; text-transform: uppercase;
+  color: var(--lime); font-weight: 700; padding: 16px 0;
+  transition: background .2s; user-select: none;
+}
+.sr-tab:hover { background: var(--navy-card-2); }
+.sr-panel {
+  width: 0; overflow: hidden;
+  background: linear-gradient(180deg, var(--navy) 0%, var(--navy-card) 100%);
+  border-left: 1px solid var(--line);
+  transition: width .25s cubic-bezier(.4,0,.2,1);
+  display: flex; flex-direction: column;
+}
+.sidebar-right:hover .sr-panel,
+.sidebar-right.open .sr-panel { width: 170px; }
+.sr-inner {
+  width: 170px; padding: 20px 14px;
+  display: flex; flex-direction: column; gap: 6px;
+  max-height: 70vh; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+
+/* botões de ferramentas */
+.sr-btn {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 9px 12px; border-radius: 8px;
+  background: transparent; border: 1px solid transparent;
+  color: var(--muted); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all .15s; text-align: left;
+  white-space: nowrap;
+}
+.sr-btn svg { flex-shrink: 0; }
+.sr-btn:hover { color: var(--white); background: rgba(255,255,255,.05); border-color: var(--line); }
+.sr-btn-active { color: var(--navy-deep) !important; background: var(--lime) !important; border-color: var(--lime) !important; }
+.sr-btn-active svg { color: var(--navy-deep); }
+
+/* opções da caneta */
+.sr-pen-opts { display: none; padding: 8px 0 0; }
+.sr-label {
+  font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--muted); font-weight: 700; margin-bottom: 6px;
+}
+.sr-colors { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.sr-color {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid transparent; cursor: pointer; transition: all .15s;
+}
+.sr-color:hover { transform: scale(1.15); }
+.sr-color.active { border-color: var(--white); box-shadow: 0 0 0 2px rgba(255,255,255,.3); }
+.sr-sizes { display: flex; gap: 6px; margin-bottom: 10px; }
+.sr-size {
+  flex: 1; height: 36px; border-radius: 6px;
+  background: rgba(255,255,255,.05); border: 1px solid var(--line);
+  color: var(--muted); cursor: pointer; transition: all .15s;
+  display: flex; align-items: center; justify-content: center;
+}
+.sr-size:hover { border-color: var(--lime); }
+.sr-size.active { border-color: var(--lime); background: rgba(143,212,0,.1); color: var(--lime); }
+.sr-clear {
+  width: 100%; padding: 7px; border-radius: 6px;
+  background: rgba(255,71,87,.1); border: 1px solid rgba(255,71,87,.3);
+  color: #ff4757; font-size: 11px; font-weight: 700; cursor: pointer;
+  transition: all .15s; letter-spacing: .5px; text-transform: uppercase;
+}
+.sr-clear:hover { background: rgba(255,71,87,.25); }
+
+/* ---------- CANVAS DE ANOTAÇÃO ---------- */
+#drawCanvas {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 199; pointer-events: none;
+  cursor: crosshair;
+}
+body.pen-mode { user-select: none; }
+body.pen-mode * { cursor: crosshair !important; }
+
+/* ---------- CROSSHAIR ---------- */
+#crosshairH, #crosshairV {
+  position: fixed; z-index: 198; pointer-events: none;
+  display: none;
+}
+#crosshairH {
+  left: 0; width: 100%; height: 1px;
+  background: repeating-linear-gradient(90deg, rgba(143,212,0,.7) 0, rgba(143,212,0,.7) 6px, transparent 6px, transparent 12px);
+}
+#crosshairV {
+  top: 0; width: 1px; height: 100%;
+  background: repeating-linear-gradient(180deg, rgba(143,212,0,.7) 0, rgba(143,212,0,.7) 6px, transparent 6px, transparent 12px);
+}
+#crosshairLabel {
+  position: fixed; z-index: 199; pointer-events: none; display: none;
+  background: rgba(6,15,36,.85); border: 1px solid var(--lime);
+  color: var(--lime); font-size: 11px; font-weight: 700;
+  padding: 3px 8px; border-radius: 5px; letter-spacing: 1px;
+  font-family: monospace;
+}
+
 /* ---------- MARQUEE DE REPRODUTORES (estilo CNN) ---------- */
 .marquee-wrap {
   display: flex; align-items: stretch; margin: 28px 0 8px;
