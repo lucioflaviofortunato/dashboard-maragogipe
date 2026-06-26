@@ -44,3 +44,11 @@ WHERE Especie = 'Equino'
 UPDATE Dim_Animal
 SET Especie = 'Equino'
 WHERE AnimalID = 'AN-283C85CC';
+
+-- Aplicação completa das 4 regras via PHP (run_migr007_full.php) — 179 animais corrigidos:
+--   Muar→Equino: 95  (pai Equino + mãe Equino)
+--   Muar→Asinino: 6  (pai Asinino + mãe Asinino)
+--   Asinino→Muar: 64 (pai Asinino + mãe Equino, ou vice-versa)
+--   Equino→Muar: 12  (pai Asinino + mãe Equino, ou vice-versa)
+--   Asinino→Equino/Equino→Asinino: 2 (Equino+Equino ou Asinino+Asinino corrigidos)
+-- Lógica: strip de sufixo " - proprietário" no campo Pai/Mae antes do lookup.
