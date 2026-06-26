@@ -59,3 +59,10 @@ UPDATE Dim_Animal SET Especie='Muar' WHERE AnimalID='AN-0AC6A36B';
 --   Muar->Equino: 321 | Equino->Muar: 88 | Muar->Asinino: 45
 --   Asinino->Muar: 20 | Asinino->Equino: 2 | Equino->Asinino: 2
 -- Totais: 1438 Equino, 703 Asinino, 203 Muar
+
+-- Correção por pelagem híbrida (pelo de rato, ruã, ruã fogo = nunca equino puro):
+-- 1. Machos confirmados Asinino pela pelagem dos filhos com mães Equino:
+--    DOURADO, TUFÃO, DIAMANTE, PLAYBOY, DIAMANTE 28
+-- 2. 187 Equinos com pelagem híbrida → Muar
+-- 3. Repropagação: +225 correções em cascata
+-- Totais: 1166 Equino · 707 Asinino · 471 Muar
