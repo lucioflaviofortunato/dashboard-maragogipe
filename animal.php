@@ -4,6 +4,8 @@ $a = $id ? animal($id) : null;
 if (!$a) { header('Location: index.php'); exit; }
 $ocs = ocorrenciasAnimal($id);
 $rep = reproducaoAnimal($id);
+$grauSangue = '';
+foreach ($rep as $r) { if (!empty($r['GrauSangue'])) { $grauSangue = $r['GrauSangue']; break; } }
 $filhos = filhosAnimal($a['Nome'], $a['AnimalID'], $a['Nascimento'], $a['Especie']);
 $tagClass = ['Ativo/Plantel'=>'plantel','Vendido'=>'vendido','Morto'=>'morto','Inativo'=>'inativo'];
 $tc = $tagClass[$a['Situacao']] ?? 'inativo';
@@ -54,6 +56,7 @@ function tlClass($tipo){
         <div><div class="k">Idade</div><div class="v"><?= $a['IdadeAnos'] ? str_replace('.',',',$a['IdadeAnos']).' anos' : '—' ?></div></div>
         <div><div class="k">Faixa Etária</div><div class="v"><?= e($a['FaixaEtaria'] ?: '—') ?></div></div>
         <?php if ($a['Pelagem']): ?><div><div class="k">Pelagem</div><div class="v"><?= e($a['Pelagem']) ?></div></div><?php endif; ?>
+        <?php if ($grauSangue): ?><div><div class="k">Grau de Sangue</div><div class="v"><?= e($grauSangue) ?></div></div><?php endif; ?>
         <?php if ($a['Caracteristicas']): ?><div><div class="k">Características</div><div class="v" style="color:var(--amber)"><?= e($a['Caracteristicas']) ?></div></div><?php endif; ?>
         <?php if (!empty($a['SugestaoVenda'])): ?><div><div class="k">Sugestão de Venda</div><div class="v" style="color:#4fc3f7;font-weight:800"><?= e($a['SugestaoVenda']) ?></div></div><?php endif; ?>
         <div><div class="k">Local Atual</div><div class="v" style="color:var(--lime)"><?= e($a['LocalAtual'] ?: '—') ?></div></div>
@@ -154,7 +157,7 @@ function tlClass($tipo){
   <div class="section-title">Histórico Reprodutivo — <?= count($rep) ?> temporada(s)</div>
   <div class="panel">
     <table class="data">
-      <thead><tr><th>Temporada</th><th>Cobertura</th><th>Reprodutor</th><th>DG</th><th>Parto</th><th>Cria</th><th>Gestação</th><th>Observação</th></tr></thead>
+      <thead><tr><th>Temporada</th><th>Cobertura</th><th>Reprodutor</th><th>DG</th><th>Parto</th><th>Cria</th><th>Pelagem Cria</th><th>Grau Sangue</th><th>Gestação</th><th>Observação</th></tr></thead>
       <tbody>
       <?php foreach ($rep as $r): ?>
         <tr>
@@ -164,6 +167,8 @@ function tlClass($tipo){
           <td><span class="pill <?= e($r['DiagnosticoGestacao']) ?>"><?= e($r['DiagnosticoGestacao']) ?></span></td>
           <td><?= dataBR($r['DataParto']) ?></td>
           <td><?= e($r['SexoCria'] ?: '—') ?></td>
+          <td style="color:var(--muted)"><?= e($r['PelagemCria'] ?: '—') ?></td>
+          <td style="color:var(--muted)"><?= e($r['GrauSangueCria'] ?: '—') ?></td>
           <td><?= $r['GestacaoDias'] ? $r['GestacaoDias'].' d' : '—' ?></td>
           <td style="color:var(--muted)"><?= e($r['NotaRodape'] ?: '') ?></td>
         </tr>
