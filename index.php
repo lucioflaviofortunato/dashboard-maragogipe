@@ -451,16 +451,43 @@ function lnkEsp($esp,$est,$termo){
   var penColor  = '#8fd400';
   var penSize   = 2;
   var penOpts   = document.getElementById('penOpts');
+  var dpr       = window.devicePixelRatio || 1;
 
+  // Canvas é position:fixed — dimensões = viewport, escalado pelo DPR
   function resize(){
+    var w = window.innerWidth;
+    var h = window.innerHeight;
     // preserva o desenho ao redimensionar
     var img = canvas.toDataURL();
-    canvas.width  = window.innerWidth;
-    canvas.height = document.documentElement.scrollHeight;
-    var i = new Image(); i.onload = function(){ ctx.drawImage(i,0,0); }; i.src = img;
+    canvas.width        = Math.round(w * dpr);
+    canvas.height       = Math.round(h * dpr);
+    canvas.style.width  = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.scale(dpr, dpr);
+    // restaura traços anteriores
+    var i = new Image();
+    i.onload = function(){ ctx.drawImage(i, 0, 0, w, h); };
+    i.src = img;
   }
   window.addEventListener('resize', resize);
-  resize();
+  // aguarda o layout estabilizar antes de inicializar
+  requestAnimationFrame(function(){ requestAnimationFrame(resize); });
+
+  // converte coordenada de evento para espaço do canvas (viewport, sem DPR)
+  function posFromEvent(e) {
+    var rect = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left),
+      y: (e.clientY - rect.top)
+    };
+  }
+  function posFromTouch(t) {
+    var rect = canvas.getBoundingClientRect();
+    return {
+      x: (t.clientX - rect.left),
+      y: (t.clientY - rect.top)
+    };
+  }
 
   // botão caneta
   document.getElementById('btnPen').addEventListener('click', function(){
@@ -473,7 +500,7 @@ function lnkEsp($esp,$est,$termo){
 
   // limpar
   document.getElementById('btnClear').addEventListener('click', function(){
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
   });
 
   // seleção de cor
@@ -494,44 +521,46 @@ function lnkEsp($esp,$est,$termo){
     });
   });
 
-  // desenho
-  canvas.addEventListener('mousedown', function(e){
-    if (!penActive) return;
-    drawing = true;
-    ctx.beginPath();
-    ctx.moveTo(e.clientX, e.clientY + window.scrollY);
-  });
-  canvas.addEventListener('mousemove', function(e){
-    if (!penActive || !drawing) return;
-    ctx.lineTo(e.clientX, e.clientY + window.scrollY);
+  function applyStroke() {
     ctx.strokeStyle = penColor;
     ctx.lineWidth   = penSize;
     ctx.lineCap     = 'round';
     ctx.lineJoin    = 'round';
     ctx.stroke();
+  }
+
+  // desenho (mouse)
+  canvas.addEventListener('mousedown', function(e){
+    if (!penActive) return;
+    drawing = true;
+    var p = posFromEvent(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  });
+  canvas.addEventListener('mousemove', function(e){
+    if (!penActive || !drawing) return;
+    var p = posFromEvent(e);
+    ctx.lineTo(p.x, p.y);
+    applyStroke();
   });
   canvas.addEventListener('mouseup',   function(){ drawing = false; });
   canvas.addEventListener('mouseleave',function(){ drawing = false; });
 
-  // touch
+  // desenho (touch)
   canvas.addEventListener('touchstart', function(e){
     if (!penActive) return;
     e.preventDefault();
-    var t = e.touches[0];
     drawing = true;
+    var p = posFromTouch(e.touches[0]);
     ctx.beginPath();
-    ctx.moveTo(t.clientX, t.clientY + window.scrollY);
+    ctx.moveTo(p.x, p.y);
   }, {passive:false});
   canvas.addEventListener('touchmove', function(e){
     if (!penActive || !drawing) return;
     e.preventDefault();
-    var t = e.touches[0];
-    ctx.lineTo(t.clientX, t.clientY + window.scrollY);
-    ctx.strokeStyle = penColor;
-    ctx.lineWidth   = penSize;
-    ctx.lineCap     = 'round';
-    ctx.lineJoin    = 'round';
-    ctx.stroke();
+    var p = posFromTouch(e.touches[0]);
+    ctx.lineTo(p.x, p.y);
+    applyStroke();
   }, {passive:false});
   canvas.addEventListener('touchend', function(){ drawing = false; });
 })();
