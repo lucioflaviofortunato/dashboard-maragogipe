@@ -112,7 +112,8 @@ function ocorrenciasAnimal($id) {
 }
 function reproducaoAnimal($id) {
     return rows("SELECT Temporada, DataCobertura, Reprodutor, DiagnosticoGestacao, Resultado,
-                 PrevParto, DataParto, SexoCria, GestacaoDias, NotaRodape
+                 PrevParto, DataParto, SexoCria, GestacaoDias, NotaRodape,
+                 GrauSangue, PelagemCria, GrauSangueCria
                  FROM Fato_Reproducao WHERE MatrizID=? ORDER BY Temporada", [$id]);
 }
 function filhosAnimal($nome, $aid, $nascimento, $especie) {
