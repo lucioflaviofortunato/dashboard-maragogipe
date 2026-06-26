@@ -118,6 +118,17 @@ function animal($id) {
     $a['AvoMaternoID'] = animalIdPorNome($a['AvoMaterno']);
     return $a;
 }
+function reproducaoComoReprodutor($nome) {
+    if (!$nome) return [];
+    return rows("SELECT Temporada,
+                   COUNT(*) total,
+                   SUM(CASE WHEN DiagnosticoGestacao='P' THEN 1 ELSE 0 END) prenhes,
+                   ROUND(100.0*SUM(CASE WHEN DiagnosticoGestacao='P' THEN 1 ELSE 0 END)/COUNT(*),1) taxa
+                 FROM Fato_Reproducao
+                 WHERE Reprodutor=?
+                 GROUP BY Temporada
+                 ORDER BY Temporada", [$nome]);
+}
 function ocorrenciasAnimal($id) {
     return rows("SELECT TipoOcorrencia, DataOcorrencia, Descricao, Temporada, Origem
                  FROM Fato_Ocorrencias WHERE AnimalID=?

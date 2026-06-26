@@ -7,6 +7,7 @@ $rep = reproducaoAnimal($id);
 $grauSangue = '';
 foreach ($rep as $r) { if (!empty($r['GrauSangue'])) { $grauSangue = $r['GrauSangue']; break; } }
 $filhos = filhosAnimal($a['Nome'], $a['AnimalID'], $a['Nascimento'], $a['Especie']);
+$repMacho = ($a['Sexo'] === 'M') ? reproducaoComoReprodutor($a['Nome']) : [];
 $tagClass = ['Ativo/Plantel'=>'plantel','Vendido'=>'vendido','Morto'=>'morto','Inativo'=>'inativo'];
 $tc = $tagClass[$a['Situacao']] ?? 'inativo';
 function tlClass($tipo){
@@ -41,8 +42,9 @@ function tlClass($tipo){
   <a class="back" href="index.php?<?= (isset($_GET['est'])?'est='.urlencode($_GET['est']):'est=todas') . (isset($_GET['q'])?'&q='.urlencode($_GET['q']):'') ?>">&larr; Voltar à busca</a>
 
   <!-- CABEÇALHO DA FICHA -->
-  <div class="ficha-head" style="display:grid; grid-template-columns:1fr <?= count($rep)>0 ? '300px' : '0' ?>; gap:20px; align-items:start;">
-    <?php if (count($rep) === 0): ?><div class="big-m">M</div><?php endif; ?>
+  <?php $temGrafico = (count($rep) > 0 || count($repMacho) > 0); ?>
+  <div class="ficha-head" style="display:grid; grid-template-columns:1fr <?= $temGrafico ? '300px' : '0' ?>; gap:20px; align-items:start;">
+    <?php if (!$temGrafico): ?><div class="big-m">M</div><?php endif; ?>
     <div>
       <h2><?= e($a['Nome']) ?></h2>
       <div class="id"><?= e($a['AnimalID']) ?> <?= $a['Registro'] ? '&middot; Reg. '.e($a['Registro']) : '' ?> <?= $a['Numero'] ? '&middot; Nº '.e($a['Numero']) : '' ?></div>
@@ -97,6 +99,41 @@ function tlClass($tipo){
       </div>
       <div style="position:relative;height:130px;">
         <canvas id="chartPrenhez" role="img" aria-label="Prenhez de <?= e($a['Nome']) ?> por temporada: <?= $prenhes ?> prenhes em <?= $total_r ?> temporadas"><?= $prenhes ?> prenhes em <?= $total_r ?> temporadas.</canvas>
+      </div>
+    </div>
+    <?php elseif (count($repMacho) > 0):
+      $rm_total_cob = array_sum(array_column($repMacho, 'total'));
+      $rm_total_pr  = array_sum(array_column($repMacho, 'prenhes'));
+      $rm_taxa      = $rm_total_cob > 0 ? round(100*$rm_total_pr/$rm_total_cob, 1) : 0;
+      $rm_labels_js = implode(',', array_map(fn($r) => '"'.substr($r['Temporada'],2,2).'/'.substr($r['Temporada'],7,2).'"', $repMacho));
+      $rm_taxas_js  = implode(',', array_map(fn($r) => (float)$r['taxa'], $repMacho));
+      $rm_totais_js = implode(',', array_map(fn($r) => (int)$r['total'], $repMacho));
+      $rm_prenhes_js= implode(',', array_map(fn($r) => (int)$r['prenhes'], $repMacho));
+    ?>
+    <div style="background:rgba(6,15,36,.7); border:1px solid var(--line); border-radius:12px; padding:14px 16px;">
+      <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#4fc3f7;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:8px;">
+        <span style="width:14px;height:2px;background:#4fc3f7;display:inline-block;"></span>Taxa de prenhez como reprodutor
+      </div>
+      <div style="display:flex;gap:14px;margin-bottom:10px;">
+        <div style="text-align:center;">
+          <div style="font-size:20px;font-weight:800;color:var(--lime);"><?= str_replace('.',',',$rm_taxa) ?>%</div>
+          <div style="font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;">Taxa geral</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:20px;font-weight:800;color:var(--white);"><?= $rm_total_pr ?></div>
+          <div style="font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;">Prenhes</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:20px;font-weight:800;color:var(--white);"><?= $rm_total_cob ?></div>
+          <div style="font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;">Coberturas</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:20px;font-weight:800;color:var(--white);"><?= count($repMacho) ?></div>
+          <div style="font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;">Estações</div>
+        </div>
+      </div>
+      <div style="position:relative;height:130px;">
+        <canvas id="chartReprodutor" role="img" aria-label="Taxa de prenhez de <?= e($a['Nome']) ?> como reprodutor por estação"></canvas>
       </div>
     </div>
     <?php endif; ?>
@@ -225,6 +262,47 @@ function tlClass($tipo){
 <footer>Agropecuária Maragogipe &middot; <span class="g">1973</span> &middot; Itaquiraí / MS</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<?php if (count($repMacho) > 0): ?>
+<script>
+(function(){
+  var labels=[<?= $rm_labels_js ?>];
+  var taxas=[<?= $rm_taxas_js ?>];
+  var totais=[<?= $rm_totais_js ?>];
+  var prenhes=[<?= $rm_prenhes_js ?>];
+  new Chart(document.getElementById('chartReprodutor'),{
+    type:'bar',
+    data:{labels:labels,datasets:[{
+      label:'Taxa %',
+      data:taxas,
+      backgroundColor:taxas.map(function(t){return t>=60?'#8fd400':t>=40?'#4fc3f7':'#8295be';}),
+      borderRadius:3,borderWidth:1
+    }]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{
+        label:function(ctx){
+          var i=ctx.dataIndex;
+          return prenhes[i]+' prenhes / '+totais[i]+' coberturas ('+taxas[i].toFixed(1).replace('.',',')+'%)';
+        },
+        title:function(i){return 'Estação '+i[0].label;}},
+        backgroundColor:'#0f1f42',borderColor:'#1d3057',borderWidth:1,
+        titleColor:'#4fc3f7',bodyColor:'#f4f6fb',padding:10}},
+      scales:{
+        x:{ticks:{color:'#8295be',font:{size:8},maxRotation:45,autoSkip:false},
+           grid:{color:'rgba(29,48,87,.4)'}},
+        y:{min:0,max:100,ticks:{color:'#8295be',font:{size:8},callback:function(v){return v+'%';}},
+           grid:{color:'rgba(29,48,87,.4)'}}}},
+    plugins:[{afterDatasetsDraw:function(chart){
+      var c=chart.ctx,meta=chart.getDatasetMeta(0);
+      meta.data.forEach(function(bar,i){
+        c.fillStyle=taxas[i]>=60?'#8fd400':taxas[i]>=40?'#4fc3f7':'#8295be';
+        c.font='bold 9px Segoe UI';c.textAlign='center';
+        c.fillText(taxas[i].toFixed(0)+'%',bar.x,bar.y-4);
+      });
+    }}]
+  });
+})();
+</script>
+<?php endif; ?>
 <?php if (count($rep) > 0): ?>
 <script>
 (function(){
