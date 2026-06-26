@@ -36,3 +36,11 @@ WHERE Especie = 'Equino'
   AND EXISTS (
     SELECT 1 FROM Dim_Animal m WHERE m.Nome = Dim_Animal.Mae AND m.Especie = 'Asinino'
   );
+
+-- Caso 4: Equino + Equino marcados como Muar → Equino
+-- Campo Mae/Pai pode conter sufixo " - proprietário"; necessário strip antes do match.
+-- Correção manual: CONSTRUTOR DA MARAGOGIPE (AN-283C85CC)
+--   Pai=TOPÁZIO (Equino) + Mãe=MANDALA (Equino, campo "MANDALA - Cézar M. da Silva") → Equino
+UPDATE Dim_Animal
+SET Especie = 'Equino'
+WHERE AnimalID = 'AN-283C85CC';
