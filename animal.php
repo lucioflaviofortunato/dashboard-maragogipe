@@ -8,6 +8,7 @@ $grauSangue = '';
 foreach ($rep as $r) { if (!empty($r['GrauSangue'])) { $grauSangue = $r['GrauSangue']; break; } }
 $filhos = filhosAnimal($a['Nome'], $a['AnimalID'], $a['Nascimento'], $a['Especie']);
 $repMacho = ($a['Sexo'] === 'M') ? reproducaoComoReprodutor($a['Nome']) : [];
+$filhosPai = ($a['Sexo'] === 'M') ? filhosComoPai($a['Nome'], $a['AnimalID'], $a['Nascimento']) : [];
 $tagClass = ['Ativo/Plantel'=>'plantel','Vendido'=>'vendido','Morto'=>'morto','Inativo'=>'inativo'];
 $tc = $tagClass[$a['Situacao']] ?? 'inativo';
 function tlClass($tipo){
@@ -226,11 +227,24 @@ function tlClass($tipo){
   </div>
   <?php endif; ?>
 
-  <!-- FILHOS / PRODUÇÃO -->
+  <!-- FILHOS / PRODUÇÃO (como mãe) -->
   <?php if ($filhos): ?>
   <div class="section-title">Produção (Filhos Registrados) — <?= count($filhos) ?></div>
   <div class="results">
     <?php foreach ($filhos as $f): ?>
+    <a class="res-card" href="animal.php?id=<?= e($f['AnimalID']) ?>">
+      <div class="rn"><?= e($f['Nome']) ?></div>
+      <div class="rm"><?= e($f['Especie']) ?> <?= $f['Sexo']?'&middot; '.($f['Sexo']=='F'?'Fêmea':'Macho'):'' ?> <?= $f['AnoNascimento']?'&middot; '.e($f['AnoNascimento']):'' ?></div>
+    </a>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+
+  <!-- FILHOS / PRODUÇÃO (como pai) -->
+  <?php if ($filhosPai): ?>
+  <div class="section-title">Produção como Reprodutor (Filhos Registrados) — <?= count($filhosPai) ?></div>
+  <div class="results">
+    <?php foreach ($filhosPai as $f): ?>
     <a class="res-card" href="animal.php?id=<?= e($f['AnimalID']) ?>">
       <div class="rn"><?= e($f['Nome']) ?></div>
       <div class="rm"><?= e($f['Especie']) ?> <?= $f['Sexo']?'&middot; '.($f['Sexo']=='F'?'Fêmea':'Macho'):'' ?> <?= $f['AnoNascimento']?'&middot; '.e($f['AnoNascimento']):'' ?></div>

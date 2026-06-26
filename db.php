@@ -143,20 +143,34 @@ function reproducaoAnimal($id) {
 function filhosAnimal($nome, $aid, $nascimento, $especie) {
     if (!$nome) return [];
     $ano_min = $nascimento ? (intval(substr($nascimento,0,4)) + 1) : 0;
-    // Normaliza acentos para comparação robusta (ROSÁRIO = ROSARIO)
     $nomeNorm = normalizaTexto($nome);
     $todos = rows("SELECT AnimalID, Nome, Especie, Sexo, AnoNascimento, Mae FROM Dim_Animal
                    WHERE Mae IS NOT NULL AND Mae <> '' AND AnimalID != ?
                    AND (AnoNascimento IS NULL OR AnoNascimento >= ?)", [$aid, $ano_min]);
     $filhos = [];
     foreach ($todos as $f) {
-        // remove sufixo após " - " e normaliza acentos da mãe
         $maeBase = preg_replace('/\s*-\s*.*$/u', '', $f['Mae']);
         if (normalizaTexto($maeBase) === $nomeNorm) {
             $filhos[] = $f;
         }
     }
-    // ordenar por ano
+    usort($filhos, fn($a,$b) => ($a['AnoNascimento'] ?? 0) <=> ($b['AnoNascimento'] ?? 0));
+    return $filhos;
+}
+function filhosComoPai($nome, $aid, $nascimento) {
+    if (!$nome) return [];
+    $ano_min = $nascimento ? (intval(substr($nascimento,0,4)) + 1) : 0;
+    $nomeNorm = normalizaTexto($nome);
+    $todos = rows("SELECT AnimalID, Nome, Especie, Sexo, AnoNascimento, Pai FROM Dim_Animal
+                   WHERE Pai IS NOT NULL AND Pai <> '' AND AnimalID != ?
+                   AND (AnoNascimento IS NULL OR AnoNascimento >= ?)", [$aid, $ano_min]);
+    $filhos = [];
+    foreach ($todos as $f) {
+        $paiBase = preg_replace('/\s*-\s*.*$/u', '', $f['Pai']);
+        if (normalizaTexto($paiBase) === $nomeNorm) {
+            $filhos[] = $f;
+        }
+    }
     usort($filhos, fn($a,$b) => ($a['AnoNascimento'] ?? 0) <=> ($b['AnoNascimento'] ?? 0));
     return $filhos;
 }
