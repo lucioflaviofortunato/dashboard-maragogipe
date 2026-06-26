@@ -105,7 +105,19 @@ function buscarAnimais($termo) {
                  FROM Dim_Animal WHERE Nome LIKE ? OR Registro LIKE ? OR Numero LIKE ?
                  ORDER BY Nome LIMIT 60", [$t, $t, $t]);
 }
-function animal($id) { return row("SELECT * FROM Dim_Animal WHERE AnimalID=?", [$id]); }
+function animalIdPorNome($nome) {
+    if (!$nome) return null;
+    return val("SELECT AnimalID FROM Dim_Animal WHERE Nome=? LIMIT 1", [$nome]) ?: null;
+}
+function animal($id) {
+    $a = row("SELECT * FROM Dim_Animal WHERE AnimalID=?", [$id]);
+    if (!$a) return null;
+    $a['PaiID']        = animalIdPorNome($a['Pai']);
+    $a['MaeID']        = animalIdPorNome($a['Mae']);
+    $a['AvoPaternoID'] = animalIdPorNome($a['AvoPaterno']);
+    $a['AvoMaternoID'] = animalIdPorNome($a['AvoMaterno']);
+    return $a;
+}
 function ocorrenciasAnimal($id) {
     return rows("SELECT TipoOcorrencia, DataOcorrencia, Descricao, Temporada, Origem
                  FROM Fato_Ocorrencias WHERE AnimalID=?

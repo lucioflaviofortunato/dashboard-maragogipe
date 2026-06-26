@@ -103,18 +103,29 @@ function tlClass($tipo){
   </div>
 
   <!-- GENEALOGIA -->
+  <?php
+  function genoLink($nome, $id, $extra = '') {
+    if (!$nome) return '—';
+    if ($id) return '<a class="geno-link" href="animal.php?id='.htmlspecialchars($id, ENT_QUOTES).'">'.htmlspecialchars($nome, ENT_QUOTES).'</a>'.$extra;
+    return htmlspecialchars($nome, ENT_QUOTES).$extra;
+  }
+  ?>
   <div class="section-title">Genealogia</div>
   <div class="genealogia">
     <div class="geneo-box">
       <div class="gt">Linhagem Paterna</div>
-      <div class="gn"><?= e($a['Pai'] ?: '—') ?></div>
-      <?php if ($a['AvoPaterno']): ?><div class="gp">Avô paterno: <?= e($a['AvoPaterno']) ?></div><?php endif; ?>
+      <div class="gn"><?= genoLink($a['Pai'], $a['PaiID']) ?></div>
+      <?php if ($a['AvoPaterno']): ?>
+        <div class="gp">Avô paterno: <?= genoLink($a['AvoPaterno'], $a['AvoPaternoID']) ?></div>
+      <?php endif; ?>
     </div>
     <div class="geneo-box">
       <div class="gt">Linhagem Materna</div>
       <?php if ($a['Mae']): ?>
-        <div class="gn"><?= e($a['Mae']) ?> <?= $a['MaeNumero'] ? '<span style="color:var(--muted);font-weight:400">(nº '.e($a['MaeNumero']).')</span>' : '' ?></div>
-        <?php if ($a['AvoMaterno']): ?><div class="gp">Avô materno: <?= e($a['AvoMaterno']) ?></div><?php endif; ?>
+        <div class="gn"><?= genoLink($a['Mae'], $a['MaeID'], $a['MaeNumero'] ? ' <span style="color:var(--muted);font-weight:400">(nº '.e($a['MaeNumero']).')</span>' : '') ?></div>
+        <?php if ($a['AvoMaterno']): ?>
+          <div class="gp">Avô materno: <?= genoLink($a['AvoMaterno'], $a['AvoMaternoID']) ?></div>
+        <?php endif; ?>
       <?php elseif ($a['ProcedenciaMaterna']): ?>
         <div class="gn" style="color:var(--muted);font-style:italic">Nome não identificado</div>
         <div class="gp">Origem materna: <span style="color:var(--white)"><?= e($a['ProcedenciaMaterna']) ?></span></div>
