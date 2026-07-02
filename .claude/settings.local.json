@@ -3,7 +3,12 @@
     "allow": [
       "Bash(gh auth *)",
       "PowerShell(gh auth status 2>&1)",
-      "Bash(php -r ' *)"
+      "Bash(php -r ' *)",
+      "Read(//c/Users/lucio/Desktop/files/dashboard_maragogipe/maragogipe-v2/**)",
+      "Bash(php artisan *)",
+      "Bash(mkdir -p \"C:\\\\Users\\\\lucio\\\\Desktop\\\\files\\\\dashboard_maragogipe\\\\maragogipe-v2\\\\resources\\\\views\\\\locais\" \"C:\\\\Users\\\\lucio\\\\Desktop\\\\files\\\\dashboard_maragogipe\\\\maragogipe-v2\\\\resources\\\\views\\\\pelagens\")",
+      "Bash(php vendor/bin/pint)",
+      "Bash(grep -n '\\\\$animal ?' resources/views/animais/form.blade.php)"
     ]
   }
 }

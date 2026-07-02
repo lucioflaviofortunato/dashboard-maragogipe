@@ -21,28 +21,31 @@ function filtroTemp($est, $col = 'Temporada') {
     return ($est && $est !== 'todas') ? " AND $col = " . db()->quote($est) : "";
 }
 
-function indicadores($est = null) {
+function indicadores($est = null, $esp = null) {
     $fR = filtroTemp($est); $fO = filtroTemp($est);
+    $fEspR = $esp ? " AND Especie=" . db()->quote($esp) : "";
+    $fEspA = $esp ? " WHERE Especie=" . db()->quote($esp) : "";
     $temPorTemp = ($est && $est !== 'todas');
     if ($temPorTemp) {
         $animaisTemp = (int) val("SELECT COUNT(DISTINCT id) FROM (
-            SELECT MatrizID id FROM Fato_Reproducao WHERE 1=1 $fR
+            SELECT MatrizID id FROM Fato_Reproducao WHERE 1=1 $fR $fEspR
             UNION SELECT AnimalID id FROM Fato_Ocorrencias WHERE 1=1 $fO)");
     } else {
-        $animaisTemp = (int) val("SELECT COUNT(*) FROM Dim_Animal");
+        $animaisTemp = (int) val("SELECT COUNT(*) FROM Dim_Animal" . ($esp ? " WHERE Especie=" . db()->quote($esp) : ""));
     }
     return [
         'porTemp'    => $temPorTemp,
+        'espFiltro'  => $esp,
         'total'      => $animaisTemp,
-        'plantel'    => (int) val("SELECT COUNT(*) FROM Dim_Animal WHERE Situacao='Ativo/Plantel'"),
+        'plantel'    => (int) val("SELECT COUNT(*) FROM Dim_Animal" . ($esp ? " WHERE Especie=".db()->quote($esp)." AND Situacao='Ativo/Plantel'" : " WHERE Situacao='Ativo/Plantel'")),
         'equinos'    => (int) val("SELECT COUNT(*) FROM Dim_Animal WHERE Especie='Equino'"),
         'asininos'   => (int) val("SELECT COUNT(*) FROM Dim_Animal WHERE Especie='Asinino'"),
         'muares'     => (int) val("SELECT COUNT(*) FROM Dim_Animal WHERE Especie='Muar'"),
-        'matrizes'   => (int) val("SELECT COUNT(DISTINCT MatrizID) FROM Fato_Reproducao WHERE 1=1 $fR"),
-        'coberturas' => (int) val("SELECT COUNT(*) FROM Fato_Reproducao WHERE 1=1 $fR"),
-        'prenhez'    => round((float) (val("SELECT 100.0*SUM(CASE WHEN DiagnosticoGestacao='P' THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) FROM Fato_Reproducao WHERE 1=1 $fR") ?: 0), 1),
-        'gestacao'   => round((float) (val("SELECT AVG(GestacaoDias) FROM Fato_Reproducao WHERE GestacaoDias>250 AND GestacaoDias<400 $fR") ?: 0), 0),
-        'partos'     => (int) val("SELECT COUNT(*) FROM Fato_Reproducao WHERE DataParto IS NOT NULL AND DataParto<>'' $fR"),
+        'matrizes'   => (int) val("SELECT COUNT(DISTINCT MatrizID) FROM Fato_Reproducao WHERE 1=1 $fR $fEspR"),
+        'coberturas' => (int) val("SELECT COUNT(*) FROM Fato_Reproducao WHERE 1=1 $fR $fEspR"),
+        'prenhez'    => round((float) (val("SELECT 100.0*SUM(CASE WHEN DiagnosticoGestacao='P' THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) FROM Fato_Reproducao WHERE 1=1 $fR $fEspR") ?: 0), 1),
+        'gestacao'   => round((float) (val("SELECT AVG(GestacaoDias) FROM Fato_Reproducao WHERE GestacaoDias>250 AND GestacaoDias<400 $fR $fEspR") ?: 0), 0),
+        'partos'     => (int) val("SELECT COUNT(*) FROM Fato_Reproducao WHERE DataParto IS NOT NULL AND DataParto<>'' $fR $fEspR"),
         'abortos'    => (int) val("SELECT COUNT(*) FROM Fato_Ocorrencias WHERE TipoOcorrencia='Aborto' $fO"),
         'natimortos' => (int) val("SELECT COUNT(*) FROM Fato_Ocorrencias WHERE TipoOcorrencia='Natimorto' $fO"),
         'mortes'     => (int) val("SELECT COUNT(*) FROM Fato_Ocorrencias WHERE TipoOcorrencia IN ('Morte','Morte Produto','Morte Matriz') $fO"),
@@ -52,6 +55,56 @@ function indicadores($est = null) {
     ];
 }
 
+function evolucaoIndicador($metrica, $esp = null) {
+    $fEsp = $esp ? " AND Especie=" . db()->quote($esp) : "";
+    switch ($metrica) {
+        case 'total':
+            return rows("SELECT AnoNascimento ano, COUNT(*) valor FROM Dim_Animal
+                         WHERE AnoNascimento IS NOT NULL AND AnoNascimento>0 $fEsp
+                         GROUP BY AnoNascimento ORDER BY ano");
+        case 'plantel':
+            return rows("SELECT AnoNascimento ano, COUNT(*) valor FROM Dim_Animal
+                         WHERE AnoNascimento IS NOT NULL AND Situacao='Ativo/Plantel' $fEsp
+                         GROUP BY AnoNascimento ORDER BY ano");
+        case 'coberturas':
+            return rows("SELECT SUBSTR(Temporada,1,4) ano, COUNT(*) valor FROM Fato_Reproducao
+                         WHERE Temporada IS NOT NULL $fEsp GROUP BY ano ORDER BY ano");
+        case 'matrizes':
+            return rows("SELECT SUBSTR(Temporada,1,4) ano, COUNT(DISTINCT MatrizID) valor FROM Fato_Reproducao
+                         WHERE Temporada IS NOT NULL $fEsp GROUP BY ano ORDER BY ano");
+        case 'prenhez':
+            return rows("SELECT SUBSTR(Temporada,1,4) ano,
+                         ROUND(100.0*SUM(CASE WHEN DiagnosticoGestacao='P' THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1) valor
+                         FROM Fato_Reproducao WHERE Temporada IS NOT NULL $fEsp GROUP BY ano ORDER BY ano");
+        case 'partos':
+            return rows("SELECT SUBSTR(Temporada,1,4) ano, COUNT(*) valor FROM Fato_Reproducao
+                         WHERE DataParto IS NOT NULL AND DataParto<>'' $fEsp GROUP BY ano ORDER BY ano");
+        case 'gestacao':
+            return rows("SELECT SUBSTR(Temporada,1,4) ano, ROUND(AVG(GestacaoDias),0) valor FROM Fato_Reproducao
+                         WHERE GestacaoDias>250 AND GestacaoDias<400 $fEsp GROUP BY ano ORDER BY ano");
+        case 'abortos':
+            return rows("SELECT SUBSTR(DataOcorrencia,1,4) ano, COUNT(*) valor FROM Fato_Ocorrencias
+                         WHERE TipoOcorrencia='Aborto' AND DataOcorrencia IS NOT NULL AND DataOcorrencia<>''
+                         GROUP BY ano ORDER BY ano");
+        case 'natimortos':
+            return rows("SELECT SUBSTR(DataOcorrencia,1,4) ano, COUNT(*) valor FROM Fato_Ocorrencias
+                         WHERE TipoOcorrencia='Natimorto' AND DataOcorrencia IS NOT NULL AND DataOcorrencia<>''
+                         GROUP BY ano ORDER BY ano");
+        case 'mortes':
+            return rows("SELECT SUBSTR(DataOcorrencia,1,4) ano, COUNT(*) valor FROM Fato_Ocorrencias
+                         WHERE TipoOcorrencia IN ('Morte','Morte Produto','Morte Matriz') AND DataOcorrencia IS NOT NULL AND DataOcorrencia<>''
+                         GROUP BY ano ORDER BY ano");
+        case 'vendas':
+            return rows("SELECT SUBSTR(DataOcorrencia,1,4) ano, COUNT(*) valor FROM Fato_Ocorrencias
+                         WHERE TipoOcorrencia='Venda' AND DataOcorrencia IS NOT NULL AND DataOcorrencia<>''
+                         GROUP BY ano ORDER BY ano");
+        case 'domas':
+            return rows("SELECT SUBSTR(DataOcorrencia,1,4) ano, COUNT(*) valor FROM Fato_Ocorrencias
+                         WHERE TipoOcorrencia='Doma' AND DataOcorrencia IS NOT NULL AND DataOcorrencia<>''
+                         GROUP BY ano ORDER BY ano");
+    }
+    return [];
+}
 function porLocal($est = null) {
     if ($est && $est !== 'todas') {
         return rows("SELECT d.LocalAtual, COUNT(*) n FROM Dim_Animal d
@@ -99,6 +152,38 @@ function topReprodutores($est = null) {
     return rows("SELECT Reprodutor, COUNT(*) n FROM Fato_Reproducao WHERE Reprodutor IS NOT NULL AND Reprodutor<>'' $f GROUP BY Reprodutor ORDER BY n DESC LIMIT 8");
 }
 
+function animaisEspecie($esp, $sit = 'todos', $pag = 1, $porPag = 120) {
+    $mapa = ['equino'=>'Equino','asinino'=>'Asinino','muar'=>'Muar'];
+    $espVal = $mapa[strtolower($esp)] ?? null;
+    if (!$espVal) return [];
+    $sitFiltros = [
+        'ativo'   => "AND Situacao='Ativo/Plantel'",
+        'inativo' => "AND Situacao='Inativo'",
+        'vendido' => "AND Situacao='Vendido'",
+        'morto'   => "AND Situacao='Morto'",
+    ];
+    $fSit  = $sitFiltros[strtolower($sit)] ?? '';
+    $off   = (max(1, (int)$pag) - 1) * $porPag;
+    return rows("SELECT AnimalID, Nome, Especie, Sexo, Registro, Numero,
+                        IdadeAnos, AnoNascimento, Situacao, LocalAtual, Pelagem
+                 FROM Dim_Animal
+                 WHERE Especie=? $fSit
+                 ORDER BY Nome LIMIT $porPag OFFSET $off", [$espVal]);
+}
+function contagemEspecie($esp) {
+    $mapa = ['equino'=>'Equino','asinino'=>'Asinino','muar'=>'Muar'];
+    $espVal = $mapa[strtolower($esp)] ?? null;
+    if (!$espVal) return [];
+    $rows = rows("SELECT Situacao, COUNT(*) n FROM Dim_Animal WHERE Especie=? GROUP BY Situacao", [$espVal]);
+    $totais = ['todos' => 0, 'ativo' => 0, 'inativo' => 0, 'vendido' => 0, 'morto' => 0];
+    $sitMap = ['Ativo/Plantel'=>'ativo','Inativo'=>'inativo','Vendido'=>'vendido','Morto'=>'morto'];
+    foreach ($rows as $r) {
+        $totais['todos'] += $r['n'];
+        $k = $sitMap[$r['Situacao']] ?? null;
+        if ($k) $totais[$k] = (int)$r['n'];
+    }
+    return $totais;
+}
 function buscarAnimais($termo) {
     $t = '%' . $termo . '%';
     return rows("SELECT AnimalID, Nome, Especie, Sexo, IdadeAnos, Situacao, LocalAtual, Registro
@@ -107,7 +192,7 @@ function buscarAnimais($termo) {
 }
 function animalIdPorNome($nome) {
     if (!$nome) return null;
-    return val("SELECT AnimalID FROM Dim_Animal WHERE Nome=? LIMIT 1", [$nome]) ?: null;
+    return val("SELECT AnimalID FROM Dim_Animal WHERE Nome=? ORDER BY rowid LIMIT 1", [$nome]) ?: null;
 }
 function animal($id) {
     $a = row("SELECT * FROM Dim_Animal WHERE AnimalID=?", [$id]);
@@ -128,6 +213,24 @@ function reproducaoComoReprodutor($nome) {
                  WHERE Reprodutor=?
                  GROUP BY Temporada
                  ORDER BY Temporada", [$nome]);
+}
+function coberturasComoReprodutor($nome) {
+    if (!$nome) return [];
+    return rows("SELECT r.Temporada,
+                        COALESCE(a.Nome, r.MatrizNome, r.MatrizID) AS NomeMatriz,
+                        a.AnimalID AS MatrizAnimalID,
+                        r.DataCobertura, r.DiagnosticoGestacao, r.DataParto,
+                        r.SexoCria, r.PelagemCria, r.GrauSangueCria, r.NotaRodape,
+                        f.AnimalID AS FilhoAnimalID, f.Nome AS FilhoNome,
+                        f.Sexo AS FilhoSexo, f.AnoNascimento AS FilhoAno
+                 FROM Fato_Reproducao r
+                 LEFT JOIN Dim_Animal a ON r.MatrizID = a.AnimalID
+                 LEFT JOIN Dim_Animal f ON (
+                     f.Pai = ? AND f.Mae = COALESCE(a.Nome, r.MatrizNome)
+                     AND (f.AnoNascimento IS NULL OR f.AnoNascimento = CAST(SUBSTR(r.DataParto,1,4) AS INTEGER))
+                 )
+                 WHERE r.Reprodutor=?
+                 ORDER BY r.Temporada, r.DataCobertura", [$nome, $nome]);
 }
 function ocorrenciasAnimal($id) {
     return rows("SELECT TipoOcorrencia, DataOcorrencia, Descricao, Temporada, Origem
@@ -161,15 +264,20 @@ function filhosComoPai($nome, $aid, $nascimento) {
     if (!$nome) return [];
     $ano_min = $nascimento ? (intval(substr($nascimento,0,4)) + 1) : 0;
     $nomeNorm = normalizaTexto($nome);
+    // Espécie do pai para desambiguar (ex: dois "APACHE R" — um Equino, um Asinino)
+    $espPai = val("SELECT Especie FROM Dim_Animal WHERE AnimalID=?", [$aid]) ?: '';
     $todos = rows("SELECT AnimalID, Nome, Especie, Sexo, AnoNascimento, Pai FROM Dim_Animal
                    WHERE Pai IS NOT NULL AND Pai <> '' AND AnimalID != ?
                    AND (AnoNascimento IS NULL OR AnoNascimento >= ?)", [$aid, $ano_min]);
     $filhos = [];
     foreach ($todos as $f) {
         $paiBase = preg_replace('/\s*-\s*.*$/u', '', $f['Pai']);
-        if (normalizaTexto($paiBase) === $nomeNorm) {
-            $filhos[] = $f;
-        }
+        if (normalizaTexto($paiBase) !== $nomeNorm) continue;
+        // Descarta filhos incompatíveis com a espécie do pai:
+        // Equino só pode ser pai de Equino ou Muar; Asinino só pode ser pai de Asinino ou Muar
+        if ($espPai === 'Equino'  && $f['Especie'] === 'Asinino') continue;
+        if ($espPai === 'Asinino' && $f['Especie'] === 'Equino')  continue;
+        $filhos[] = $f;
     }
     usort($filhos, fn($a,$b) => ($a['AnoNascimento'] ?? 0) <=> ($b['AnoNascimento'] ?? 0));
     return $filhos;

@@ -2,12 +2,22 @@
 $id = isset($_GET['id']) ? $_GET['id'] : '';
 $a = $id ? animal($id) : null;
 if (!$a) { header('Location: index.php'); exit; }
+
+/* AJAX: toggle AptoEstacao */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'apto') {
+    $val = ($_POST['val'] ?? '') === 'S' ? 'S' : '';
+    $pdo = new PDO('sqlite:maragogipe.db');
+    $pdo->prepare("UPDATE Dim_Animal SET AptoEstacao=? WHERE AnimalID=?")->execute([$val, $id]);
+    header('Content-Type: application/json'); echo '{"ok":true,"val":"'.$val.'"}'; exit;
+}
 $ocs = ocorrenciasAnimal($id);
+$venda = row("SELECT * FROM Fato_VendaDetalhe WHERE AnimalID=?", [$id]) ?: [];
 $rep = reproducaoAnimal($id);
 $grauSangue = '';
 foreach ($rep as $r) { if (!empty($r['GrauSangue'])) { $grauSangue = $r['GrauSangue']; break; } }
 $filhos = filhosAnimal($a['Nome'], $a['AnimalID'], $a['Nascimento'], $a['Especie']);
 $repMacho = ($a['Sexo'] === 'M') ? reproducaoComoReprodutor($a['Nome']) : [];
+$coberturasReprodutor = ($a['Sexo'] === 'M') ? coberturasComoReprodutor($a['Nome']) : [];
 $filhosPai = ($a['Sexo'] === 'M') ? filhosComoPai($a['Nome'], $a['AnimalID'], $a['Nascimento']) : [];
 $tagClass = ['Ativo/Plantel'=>'plantel','Vendido'=>'vendido','Morto'=>'morto','Inativo'=>'inativo'];
 $tc = $tagClass[$a['Situacao']] ?? 'inativo';
@@ -40,7 +50,14 @@ function tlClass($tipo){
 </header>
 
 <div class="wrap" style="padding-top:26px;">
-  <a class="back" href="index.php?<?= (isset($_GET['est'])?'est='.urlencode($_GET['est']):'est=todas') . (isset($_GET['q'])?'&q='.urlencode($_GET['q']):'') ?>">&larr; Voltar à busca</a>
+  <div class="ficha-actions">
+    <a class="back" href="index.php" style="margin-bottom:0">&#8962; Início</a>
+    <a class="back" href="#" onclick="history.back();return false;" style="margin-bottom:0">&larr; Voltar</a>
+    <a class="btn-edit" href="animal_form.php?id=<?= e($a['AnimalID']) ?>">✎ Editar</a>
+    <?php $jaVendido = ($a['Situacao']==='Vendido' || ($a['Vendido']??'')==='Sim'); ?>
+    <a class="btn-venda" href="venda_form.php?id=<?= e($a['AnimalID']) ?>"><?= $jaVendido ? '&#128181; Editar Venda' : '&#128181; Lançar Venda' ?></a>
+    <a class="btn-export pdf" href="export.php?tipo=ficha&amp;id=<?= e($a['AnimalID']) ?>&amp;fmt=pdf" target="_blank" title="Exportar ficha em PDF">&#8681; PDF</a>
+  </div>
 
   <!-- CABEÇALHO DA FICHA -->
   <?php $temGrafico = (count($rep) > 0 || count($repMacho) > 0); ?>
@@ -53,13 +70,32 @@ function tlClass($tipo){
         <span class="tag especie"><?= e($a['Especie']) ?></span>
         <span class="tag <?= $tc ?>"><?= e($a['Situacao']) ?></span>
         <?php if ($a['Sexo']): ?><span class="tag local"><?= $a['Sexo']=='F'?'Fêmea':($a['Sexo']=='M'?'Macho':e($a['Sexo'])) ?></span><?php endif; ?>
+        <?php if (preg_match('/\(crioulo\)/i', ($a['Pai']??'').($a['Mae']??''))): ?><span class="tag" style="background:#5d4037;color:#fff;letter-spacing:.04em">Crioulo</span><?php endif; ?>
+        <?php if ($a['Sexo'] === 'M' || $a['Sexo'] === 'F'):
+          $aptoLabel = $a['Sexo'] === 'M' ? 'Reprodutor' : 'Matriz';
+          $apto = ($a['AptoEstacao'] ?? '') === 'S';
+        ?>
+        <button id="btnApto" onclick="toggleApto()"
+          style="display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:20px;
+            font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;
+            border:1px solid <?= $apto?'#2e5522':'rgba(255,255,255,.2)' ?>;
+            background:<?= $apto?'#1a3318':'transparent' ?>;
+            color:<?= $apto?'#8fd400':'var(--muted)' ?>;
+            transition:all .2s"
+          data-apto="<?= $apto?'S':'' ?>" title="Clique para <?= $apto?'remover':'marcar como' ?> <?= $aptoLabel ?>">
+          <span id="aptoIcon"><?= $apto?'&#10003;':'&#9675;' ?></span>
+          <?= e($aptoLabel) ?>
+        </button>
+        <?php endif; ?>
       </div>
       <div class="meta">
         <div><div class="k">Nascimento</div><div class="v"><?= dataBR($a['Nascimento']) ?></div></div>
         <div><div class="k">Idade</div><div class="v"><?= $a['IdadeAnos'] ? str_replace('.',',',$a['IdadeAnos']).' anos' : '—' ?></div></div>
         <div><div class="k">Faixa Etária</div><div class="v"><?= e($a['FaixaEtaria'] ?: '—') ?></div></div>
-        <?php if ($a['Pelagem']): ?><div><div class="k">Pelagem</div><div class="v"><?= e($a['Pelagem']) ?></div></div><?php endif; ?>
-        <?php if ($grauSangue): ?><div><div class="k">Grau de Sangue</div><div class="v"><?= e($grauSangue) ?></div></div><?php endif; ?>
+        <div><div class="k">Pelagem</div><div class="v"><?= e($a['Pelagem'] ?: '—') ?></div></div>
+        <div><div class="k">Classificação</div><div class="v"><?= e($a['Classificacao'] ?: '—') ?></div></div>
+        <?php $gsExib = ($a['GrauSangue'] ?? '') ?: $grauSangue; ?>
+        <div><div class="k">Grau de Sangue</div><div class="v"><?= $gsExib ? e($gsExib) : '—' ?></div></div>
         <?php if ($a['Caracteristicas']): ?><div><div class="k">Características</div><div class="v" style="color:var(--amber)"><?= e($a['Caracteristicas']) ?></div></div><?php endif; ?>
         <?php if (!empty($a['SugestaoVenda'])): ?><div><div class="k">Sugestão de Venda</div><div class="v" style="color:#4fc3f7;font-weight:800"><?= e($a['SugestaoVenda']) ?></div></div><?php endif; ?>
         <div><div class="k">Local Atual</div><div class="v" style="color:var(--lime)"><?= e($a['LocalAtual'] ?: '—') ?></div></div>
@@ -174,7 +210,7 @@ function tlClass($tipo){
   </div>
 
   <!-- DOMA / MANEJO -->
-  <?php if ($a['Domador'] || $a['DataDoma'] || $a['ClassifDoma'] || $a['LocalDoma']): ?>
+  <?php if (true): ?>
   <div class="section-title">Doma e Manejo</div>
   <div class="grid2">
     <div class="panel">
@@ -182,16 +218,40 @@ function tlClass($tipo){
         <tr><th>Domador</th><td><?= e($a['Domador'] ?: '—') ?></td></tr>
         <tr><th>Data da Doma</th><td><?= dataBR($a['DataDoma']) ?></td></tr>
         <tr><th>Local da Doma</th><td><?= e($a['LocalDoma'] ?: '—') ?></td></tr>
-        <tr><th>Classificação</th><td><?= e($a['ClassifDoma'] ?: '—') ?></td></tr>
+        <tr><th>Classif. da Doma</th><td><?= e($a['ClassifDoma'] ?: '—') ?></td></tr>
       </table>
     </div>
     <div class="panel">
       <table class="data">
         <tr><th>Situação Atual</th><td><?= e($a['Situacao']) ?></td></tr>
         <tr><th>Local Atual</th><td style="color:var(--lime)"><?= e($a['LocalAtual'] ?: '—') ?></td></tr>
-        <?php if ($a['Vendido']=='Sim'): ?>
+        <?php if ($a['Vendido']=='Sim' || $a['Situacao']==='Vendido'): ?>
         <tr><th>Data da Venda</th><td><?= dataBR($a['DataVenda']) ?></td></tr>
-        <tr><th>Destino</th><td><?= e($a['LocalVenda'] ?: '—') ?></td></tr>
+        <?php if (!empty($venda['NotaFiscal'])): ?>
+        <tr><th>Nota Fiscal</th><td style="color:var(--amber);font-weight:700"><?= e($venda['NotaFiscal']) ?></td></tr>
+        <?php endif; ?>
+        <tr><th>Comprador</th><td><?= e($venda['Comprador'] ?: $a['LocalVenda'] ?: '—') ?></td></tr>
+        <?php if (!empty($venda['CompradorDoc'])): ?>
+        <tr><th>CPF / CNPJ</th><td><?= e($venda['CompradorDoc']) ?></td></tr>
+        <?php endif; ?>
+        <?php if (!empty($venda['CompradorContato'])): ?>
+        <tr><th>Contato</th><td><?= e($venda['CompradorContato']) ?></td></tr>
+        <?php endif; ?>
+        <?php if (!empty($venda['CompradorEndereco'])): ?>
+        <tr><th>Endereço</th><td><?= e($venda['CompradorEndereco']) ?></td></tr>
+        <?php endif; ?>
+        <?php $valVenda = $venda['Valor'] ?: $a['ValorVenda']; if (!empty($valVenda)): ?>
+        <tr><th>Valor da Venda</th><td style="color:#4fc3f7;font-weight:700">R$ <?= e($valVenda) ?></td></tr>
+        <?php endif; ?>
+        <?php if (!empty($venda['CondicoesPagamento'])): ?>
+        <tr><th>Pagamento</th><td><?= e($venda['CondicoesPagamento']) ?></td></tr>
+        <?php endif; ?>
+        <?php if (!empty($venda['ArquivoNF'])): ?>
+        <tr><th>NF (anexo)</th><td><a href="<?= e($venda['ArquivoNF']) ?>" target="_blank" style="color:#4fc3f7;font-weight:700;text-decoration:none">&#128206; Abrir Nota Fiscal</a></td></tr>
+        <?php endif; ?>
+        <?php if (!empty($venda['Observacao'])): ?>
+        <tr><th>Observações</th><td style="color:var(--muted)"><?= e($venda['Observacao']) ?></td></tr>
+        <?php endif; ?>
         <?php endif; ?>
         <?php if ($a['DataMorte']): ?>
         <tr><th>Óbito</th><td style="color:var(--red)"><?= dataBR($a['DataMorte']) ?> — <?= e($a['CausaMorte'] ?: 'causa não informada') ?></td></tr>
@@ -250,6 +310,60 @@ function tlClass($tipo){
       <div class="rm"><?= e($f['Especie']) ?> <?= $f['Sexo']?'&middot; '.($f['Sexo']=='F'?'Fêmea':'Macho'):'' ?> <?= $f['AnoNascimento']?'&middot; '.e($f['AnoNascimento']):'' ?></div>
     </a>
     <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+
+  <!-- HISTÓRICO DE COBERTURAS COMO REPRODUTOR -->
+  <?php if ($coberturasReprodutor): ?>
+  <div class="section-title">Coberturas como Reprodutor — <?= count($coberturasReprodutor) ?> registro(s)</div>
+  <div class="panel" style="overflow-x:auto">
+    <table class="data">
+      <thead><tr><th>Temporada</th><th>Matriz</th><th>Cobertura</th><th>DG</th><th>Parto</th><th>Sexo Cria</th><th>Pelagem Cria</th><th>Grau Sangue</th><th>Filho Cadastrado</th><th>Obs</th></tr></thead>
+      <tbody>
+      <?php
+      $tempAnterior = null;
+      foreach ($coberturasReprodutor as $c):
+        $mudouTemp = $c['Temporada'] !== $tempAnterior;
+        $tempAnterior = $c['Temporada'];
+        $dg = $c['DiagnosticoGestacao'] ?? '';
+        $dgLabel = match($dg) { 'P'=>'P','N'=>'N','A'=>'A','V'=>'ND', default=>($dg?:' ND') };
+        $dgClass = match($dg) { 'P'=>'P','N'=>'N','A'=>'A', default=>'ND' };
+      ?>
+        <?php if ($mudouTemp): ?>
+        <tr style="background:rgba(255,255,255,.03)">
+          <td colspan="10" style="font-size:.62rem;text-transform:uppercase;letter-spacing:.1em;color:var(--amber);padding:5px 10px;font-weight:800"><?= e($c['Temporada']) ?></td>
+        </tr>
+        <?php endif; ?>
+        <tr>
+          <td></td>
+          <td style="font-weight:700;color:var(--white)">
+            <?= $c['MatrizAnimalID']
+              ? '<a href="animal.php?id='.e($c['MatrizAnimalID']).'" style="color:var(--white);text-decoration:none">'.e($c['NomeMatriz']).'</a>'
+              : e($c['NomeMatriz'] ?: '—') ?>
+          </td>
+          <td><?= dataBR($c['DataCobertura']) ?></td>
+          <td><span class="pill <?= $dgClass ?>"><?= $dgLabel ?></span></td>
+          <td><?= dataBR($c['DataParto']) ?></td>
+          <td><?= $c['SexoCria'] ? ($c['SexoCria']==='M'?'Macho':'Fêmea') : '—' ?></td>
+          <td style="color:var(--muted)"><?= e($c['PelagemCria'] ?: '—') ?></td>
+          <td style="color:var(--muted)"><?= e($c['GrauSangueCria'] ?: '—') ?></td>
+          <td>
+            <?php if ($c['FilhoAnimalID']): ?>
+              <a href="animal.php?id=<?= e($c['FilhoAnimalID']) ?>" style="color:var(--lime);font-weight:700;text-decoration:none">
+                <?= e($c['FilhoNome']) ?>
+                <span style="color:var(--muted);font-weight:400"> · <?= $c['FilhoSexo']==='M'?'Macho':'Fêmea' ?> <?= $c['FilhoAno']?'('.$c['FilhoAno'].')':'' ?></span>
+              </a>
+            <?php elseif ($c['DataParto']): ?>
+              <span style="color:var(--muted);font-style:italic;font-size:.8rem">não cadastrado</span>
+            <?php else: ?>
+              <span style="color:var(--muted)">—</span>
+            <?php endif; ?>
+          </td>
+          <td style="color:var(--muted);font-size:.8rem"><?= e($c['NotaRodape'] ?: '') ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
   </div>
   <?php endif; ?>
 
@@ -351,5 +465,33 @@ function tlClass($tipo){
 })();
 </script>
 <?php endif; ?>
+<script>
+function toggleApto() {
+  const btn  = document.getElementById('btnApto');
+  const icon = document.getElementById('aptoIcon');
+  const atual = btn.dataset.apto === 'S';
+  const novo  = atual ? '' : 'S';
+  fetch('animal.php?id=<?= urlencode($id) ?>', {
+    method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({acao:'apto', val:novo})
+  }).then(r=>r.json()).then(d => {
+    if (!d.ok) return;
+    btn.dataset.apto = novo;
+    if (novo === 'S') {
+      btn.style.background='#1a3318'; btn.style.color='#8fd400';
+      btn.style.border='1px solid #2e5522';
+      icon.innerHTML='&#10003;';
+      btn.title=btn.title.replace('marcar como','remover');
+    } else {
+      btn.style.background='transparent'; btn.style.color='var(--muted)';
+      btn.style.border='1px solid rgba(255,255,255,.2)';
+      icon.innerHTML='&#9675;';
+      btn.title=btn.title.replace('remover','marcar como');
+    }
+  });
+}
+</script>
+
 </body>
 </html>

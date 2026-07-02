@@ -1,2 +1,7 @@
 maragogipe.db
+maragogipe.db.bak-*
 files.zip
+/vendor/
+composer.phar
+composer-setup.php
+/uploads/

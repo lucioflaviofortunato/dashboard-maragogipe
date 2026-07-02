@@ -7,6 +7,13 @@
       "runtimeArgs": ["-S", "localhost:8000"],
       "port": 8000,
       "autoPort": false
+    },
+    {
+      "name": "maragogipe-v2",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["-S", "localhost:8020", "-t", "C:\\Users\\lucio\\Desktop\\files\\dashboard_maragogipe\\maragogipe-v2\\public"],
+      "port": 8020,
+      "autoPort": false
     }
   ]
 }
