@@ -21,14 +21,24 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use setasign\Fpdi\Fpdi;
 
 const COR_MARINHO = '1B2A4A';   // azul-marinho da identidade
 const COR_LIMA    = '8BC34A';   // verde-limão
 
-// dompdf monta toda a tabela em memória; acima deste nº de linhas o PDF
-// estoura a RAM típica de hospedagem compartilhada. Nesses casos orientamos
-// o usuário a usar o Excel, que não tem essa limitação.
-const MAX_LINHAS_PDF = 800;
+// dompdf monta toda a tabela em memória, e o custo cresce mais rápido que
+// linear com o nº de linhas (medido: ~60MB p/ lote de 250, ~170MB p/ lote de
+// 700). Por isso relatórios grandes são divididos em lotes desse tamanho,
+// cada um renderizado (e descartado) separadamente, e costurados num único
+// PDF via FPDI — o pico de memória fica limitado a um lote (~60-70MB),
+// não ao relatório inteiro, mesmo com milhares de linhas.
+const LOTE_LINHAS_PDF = 250;
+
+// Teto de segurança: acima disso o tempo de geração (dezenas de lotes em
+// sequência) fica longo demais pra uma requisição web (risco de estourar
+// timeout de proxy da hospedagem). Orientamos a usar o Excel, que não tem
+// essa limitação. 6000 linhas ≈ 35-40s de geração nos testes.
+const MAX_LINHAS_PDF = 6000;
 
 // ────────────────────────────────────────────────────────────
 // DADOS — cada função devolve o array padrão de relatório
@@ -631,15 +641,22 @@ function enviarPdfTabela(array $rel, string $orientacao = 'landscape'): void {
     }
     $th = '';
     foreach ($rel['colunas'] as $c) $th .= '<th>' . e($c) . '</th>';
-    $tb = '';
-    foreach ($rel['linhas'] as $registro) {
-        $tb .= '<tr>';
-        foreach ($registro as $v) $tb .= '<td>' . e((string)$v) . '</td>';
-        $tb .= '</tr>';
-    }
-    $html = layoutPdf($rel['titulo'], $rel['subtitulo'], $rel['rodape'],
-        "<table class='dados'><thead><tr>{$th}</tr></thead><tbody>{$tb}</tbody></table>");
-    enviarPdfHtml($html, $rel['arquivo'] . '.pdf', $orientacao);
+
+    $montarHtml = function (array $linhasDoLote, bool $primeiroLote) use ($rel, $th): string {
+        $tb = '';
+        foreach ($linhasDoLote as $registro) {
+            $tb .= '<tr>';
+            foreach ($registro as $v) $tb .= '<td>' . e((string)$v) . '</td>';
+            $tb .= '</tr>';
+        }
+        $tabela = "<table class='dados'><thead><tr>{$th}</tr></thead><tbody>{$tb}</tbody></table>";
+        return $primeiroLote
+            ? layoutPdf($rel['titulo'], $rel['subtitulo'], $rel['rodape'], $tabela)
+            : layoutPdfContinuacao($rel['rodape'], $tabela);
+    };
+
+    $pdf = renderizarPdfEmLotes($rel['linhas'], $montarHtml, $orientacao);
+    baixar($rel['arquivo'] . '.pdf', 'application/pdf', function () use ($pdf) { echo $pdf; });
 }
 
 /** PDF do Relatório de Tropa — boletim oficial preto-e-branco, formato paisagem. */
@@ -650,14 +667,8 @@ function enviarPdfTropa(array $rel): void {
     }
     $th = '';
     foreach ($rel['colunas'] as $c) $th .= '<th>' . e($c) . '</th>';
-    $tb = '';
-    foreach ($rel['linhas'] as $registro) {
-        $tb .= '<tr>';
-        foreach ($registro as $v) $tb .= '<td>' . e((string)$v) . '</td>';
-        $tb .= '</tr>';
-    }
-    $html = <<<HTML
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+
+    $estilo = <<<CSS
   * { font-family: "DejaVu Sans", sans-serif; color: #000; }
   body { margin: 0; font-size: 8.5px; }
   .cab { text-align: center; padding: 10px 0 6px; }
@@ -669,19 +680,35 @@ function enviarPdfTropa(array $rel): void {
   td { border: 1px solid #000; padding: 3px 4px; font-size: 8px; }
   .rodape { position: fixed; bottom: 8px; left: 14px; right: 14px;
        font-size: 7.5px; color: #555; text-align: right; }
-</style></head><body>
+CSS;
+
+    $montarHtml = function (array $linhasDoLote, bool $primeiroLote) use ($rel, $th, $estilo): string {
+        $tb = '';
+        foreach ($linhasDoLote as $registro) {
+            $tb .= '<tr>';
+            foreach ($registro as $v) $tb .= '<td>' . e((string)$v) . '</td>';
+            $tb .= '</tr>';
+        }
+        $cabecalho = $primeiroLote ? <<<HTML
   <div class="cab">
     <div class="empresa">{$rel['empresa']}</div>
     <div class="linha">SETOR {$rel['setor']}</div>
     <div class="linha">TROPA {$rel['tropa']}</div>
   </div>
+HTML : '';
+        return <<<HTML
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>{$estilo}</style></head><body>
+{$cabecalho}
   <div class="conteudo">
     <table><thead><tr>{$th}</tr></thead><tbody>{$tb}</tbody></table>
   </div>
   <div class="rodape">{$rel['rodape']}</div>
 </body></html>
 HTML;
-    enviarPdfHtml($html, $rel['arquivo'] . '.pdf', 'landscape');
+    };
+
+    $pdf = renderizarPdfEmLotes($rel['linhas'], $montarHtml, 'landscape');
+    baixar($rel['arquivo'] . '.pdf', 'application/pdf', function () use ($pdf) { echo $pdf; });
 }
 
 /** PDF do boletim de Estação de Monta — cabeçalho, caixa de reprodutores, tabela e notas. */
@@ -692,12 +719,6 @@ function enviarPdfEstacao(array $rel): void {
     }
     $th = '';
     foreach ($rel['colunas'] as $c) $th .= '<th>' . e($c) . '</th>';
-    $tb = '';
-    foreach ($rel['linhas'] as $registro) {
-        $tb .= '<tr>';
-        foreach ($registro as $v) $tb .= '<td>' . e((string)$v) . '</td>';
-        $tb .= '</tr>';
-    }
 
     $boxLinhas = '';
     foreach ($rel['reprodutores'] as $rp) {
@@ -707,21 +728,13 @@ function enviarPdfEstacao(array $rel): void {
     $boxLinhas .= '<tr class="tot"><td>TOTAL</td><td>' . $totC . '</td><td>' . $totP . '</td><td>' . $taxaGeral . '</td></tr>';
 
     // Notas de ocorrência: linhas extras da MESMA tabela, para herdar as larguras de coluna
-    // e alinhar exatamente com o início da coluna "Cob. (última)".
-    $notasTr = '';
-    if ($rel['notas']) {
-        $nCols = count($rel['colunas']);
-        $colIni = $rel['colCobIdx'] ?? 0;
-        $colspanRestante = max(1, $nCols - $colIni);
-        $tdVazias = str_repeat('<td class="notas-vazia"></td>', $colIni);
-        foreach ($rel['notas'] as $nota) {
-            $notasTr .= '<tr class="notas-linha">' . $tdVazias
-                . '<td class="notas-cel" colspan="' . $colspanRestante . '">' . e($nota) . '</td></tr>';
-        }
-    }
+    // e alinhar exatamente com o início da coluna "Cob. (última)". Só entram no ÚLTIMO lote.
+    $nCols = count($rel['colunas']);
+    $colIni = $rel['colCobIdx'] ?? 0;
+    $colspanRestante = max(1, $nCols - $colIni);
+    $tdVazias = str_repeat('<td class="notas-vazia"></td>', $colIni);
 
-    $html = <<<HTML
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    $estilo = <<<CSS
   * { font-family: "DejaVu Sans", sans-serif; color: #000; }
   body { margin: 0; font-size: 8px; }
   table.cabtable { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
@@ -743,7 +756,27 @@ function enviarPdfEstacao(array $rel): void {
   table.dados tr.notas-linha:first-child td { padding-top: 8px; }
   .rodape { position: fixed; bottom: 8px; left: 14px; right: 14px;
        font-size: 7.5px; color: #555; text-align: right; }
-</style></head><body>
+CSS;
+
+    $montarHtml = function (array $linhasDoLote, bool $primeiroLote, bool $ultimoLote) use (
+        $rel, $th, $boxLinhas, $estilo, $colspanRestante, $tdVazias
+    ): string {
+        $tb = '';
+        foreach ($linhasDoLote as $registro) {
+            $tb .= '<tr>';
+            foreach ($registro as $v) $tb .= '<td>' . e((string)$v) . '</td>';
+            $tb .= '</tr>';
+        }
+
+        $notasTr = '';
+        if ($ultimoLote && $rel['notas']) {
+            foreach ($rel['notas'] as $nota) {
+                $notasTr .= '<tr class="notas-linha">' . $tdVazias
+                    . '<td class="notas-cel" colspan="' . $colspanRestante . '">' . e($nota) . '</td></tr>';
+            }
+        }
+
+        $cabecalho = $primeiroLote ? <<<HTML
   <table class="cabtable"><tr>
     <td class="titulos">
       <div class="empresa">{$rel['empresa']}</div>
@@ -757,13 +790,21 @@ function enviarPdfEstacao(array $rel): void {
       </table>
     </td>
   </tr></table>
+HTML : '';
+
+        return <<<HTML
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>{$estilo}</style></head><body>
+{$cabecalho}
   <div class="conteudo">
     <table class="dados"><thead><tr>{$th}</tr></thead><tbody>{$tb}{$notasTr}</tbody></table>
   </div>
   <div class="rodape">{$rel['rodape']}</div>
 </body></html>
 HTML;
-    enviarPdfHtml($html, $rel['arquivo'] . '.pdf', 'landscape');
+    };
+
+    $pdf = renderizarPdfEmLotes($rel['linhas'], $montarHtml, 'landscape');
+    baixar($rel['arquivo'] . '.pdf', 'application/pdf', function () use ($pdf) { echo $pdf; });
 }
 
 // ────────────────────────────────────────────────────────────
@@ -854,11 +895,10 @@ function enviarFichaPdf(string $id): bool {
 // ────────────────────────────────────────────────────────────
 // INFRA — layout HTML, dompdf, download streaming
 // ────────────────────────────────────────────────────────────
-function layoutPdf(string $titulo, string $subtitulo, string $rodape, string $corpo): string {
+function estiloBasePdf(): string {
     $cab = '#' . COR_MARINHO;
     $lim = '#' . COR_LIMA;
-    return <<<HTML
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    return <<<CSS
   * { font-family: "DejaVu Sans", sans-serif; }
   body { margin: 0; color: #222; font-size: 10px; }
   .cab { background: {$cab}; color: #fff; padding: 14px 18px; border-bottom: 4px solid {$lim}; }
@@ -878,12 +918,89 @@ function layoutPdf(string $titulo, string $subtitulo, string $rodape, string $co
   .grid2 > div { display: inline-block; width: 48%; vertical-align: top; }
   .rodape { position: fixed; bottom: 8px; left: 18px; right: 18px;
        font-size: 8px; color: #999; border-top: 1px solid #eee; padding-top: 4px; }
-</style></head><body>
+CSS;
+}
+
+function layoutPdf(string $titulo, string $subtitulo, string $rodape, string $corpo): string {
+    $estilo = estiloBasePdf();
+    return <<<HTML
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>{$estilo}</style></head><body>
   <div class="cab"><h1>{$titulo}</h1><div class="sub">{$subtitulo}</div></div>
   <div class="conteudo">{$corpo}</div>
   <div class="rodape">{$rodape}</div>
 </body></html>
 HTML;
+}
+
+/** Igual a layoutPdf(), mas sem o cabeçalho colorido — usada nos lotes de
+ *  continuação de um relatório dividido em partes (ver renderizarPdfEmLotes()),
+ *  pra não repetir o título/banner a cada lote. */
+function layoutPdfContinuacao(string $rodape, string $corpo): string {
+    $estilo = estiloBasePdf();
+    return <<<HTML
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>{$estilo}</style></head><body>
+  <div class="conteudo" style="padding-top:14px">{$corpo}</div>
+  <div class="rodape">{$rodape}</div>
+</body></html>
+HTML;
+}
+
+/**
+ * Renderiza $linhas em lotes de LOTE_LINHAS_PDF, cada um convertido em PDF
+ * pelo dompdf e imediatamente costurado (via FPDI) num único documento final.
+ * O dompdf de cada lote é descartado antes do próximo começar, então o pico
+ * de memória fica limitado ao tamanho de um lote — não ao relatório inteiro.
+ *
+ * $montarHtml(array $linhasDoLote, bool $primeiroLote, bool $ultimoLote): string
+ * monta o HTML completo daquele lote (documento standalone); deve omitir o
+ * cabeçalho/título quando $primeiroLote for falso.
+ *
+ * Retorna o PDF final como string, pronto para stream.
+ */
+function renderizarPdfEmLotes(array $linhas, callable $montarHtml, string $orientacao): string {
+    @ini_set('memory_limit', '256M');
+    set_time_limit(180);
+
+    $lotes = $linhas ? array_chunk($linhas, LOTE_LINHAS_PDF) : [[]];
+    $totalLotes = count($lotes);
+
+    $options = new Options();
+    $options->set('isRemoteEnabled', false);
+    $options->set('defaultFont', 'DejaVu Sans');
+
+    $pdf = new Fpdi();
+    // FPDI só lê o conteúdo de cada PDF de origem (inclusive a fonte DejaVu Sans
+    // embutida) no momento do Output() final, não no importPage()/useTemplate() —
+    // por isso os streams de todos os lotes precisam ficar abertos até lá.
+    $streamsAbertos = [];
+
+    foreach ($lotes as $i => $linhasDoLote) {
+        $html = $montarHtml($linhasDoLote, $i === 0, $i === $totalLotes - 1);
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', $orientacao);
+        $dompdf->render();
+
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, $dompdf->output());
+        rewind($stream);
+        unset($dompdf);
+        gc_collect_cycles();
+        $streamsAbertos[] = $stream;
+
+        $paginas = $pdf->setSourceFile($stream);
+        for ($p = 1; $p <= $paginas; $p++) {
+            $tpl = $pdf->importPage($p);
+            $tamanho = $pdf->getTemplateSize($tpl);
+            $pdf->AddPage($tamanho['orientation'], [$tamanho['width'], $tamanho['height']]);
+            $pdf->useTemplate($tpl);
+        }
+    }
+
+    $saida = $pdf->Output('S');
+    foreach ($streamsAbertos as $stream) fclose($stream);
+    return $saida;
 }
 
 /** Mensagem amigável quando o relatório é grande demais para PDF. */
