@@ -102,7 +102,7 @@ $locais = array_column(
         </select>
       </div>
     </div>
-    <div class="hint">O relatório em PDF não comporta listas muito grandes (acima de ~800 animais) —
+    <div class="hint">O relatório em PDF não comporta listas muito grandes (acima de ~6.000 animais) —
       nesse caso, use o Excel ou refine os filtros acima.</div>
 
     <div class="tropa-actions">
